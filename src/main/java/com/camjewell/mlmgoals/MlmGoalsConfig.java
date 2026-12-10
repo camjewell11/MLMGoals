@@ -282,6 +282,19 @@ public interface MlmGoalsConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		section = OVERLAY,
+		keyName = "showOwnedRewards",
+		name = "Show owned rewards",
+		description = "Shows how many ticked rewards were skipped because you already own them, or \"All owned\" "
+			+ "when that's all of them. Turn off to tick what you own and never see it again.",
+		position = 3
+	)
+	default boolean showOwnedRewards()
+	{
+		return true;
+	}
+
 	@ConfigSection(
 		name = "Completion Estimates",
 		description = "A second overlay estimating how many more sacks until your level and reward goals are met. "

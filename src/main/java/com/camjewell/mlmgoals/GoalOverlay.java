@@ -72,7 +72,8 @@ class GoalOverlay extends OverlayPanel
 	{
 		Goal goal = plugin.getGoal();
 
-		if (goal.getSelected().isEmpty() && goal.getSkippedOwned().isEmpty())
+		boolean showOwned = config.showOwnedRewards() && !goal.getSkippedOwned().isEmpty();
+		if (goal.getSelected().isEmpty() && !showOwned)
 		{
 			return null;
 		}
@@ -172,7 +173,7 @@ class GoalOverlay extends OverlayPanel
 		}
 
 		int skipped = plugin.getGoal().getSkippedOwned().size();
-		if (skipped > 0)
+		if (skipped > 0 && config.showOwnedRewards())
 		{
 			addSmallLine("Already owned:", skipped + " skipped", Color.GRAY);
 		}

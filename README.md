@@ -19,7 +19,8 @@ the nugget overlay, and turn on **Show estimates overlay** for the sacks-remaini
   - Bigger pay-dirt sack (200, 108 to 189 pay-dirt)
   - The soft clay pack and bag full of gems are left out: they're consumables you buy over and over.
 - **Owned rewards are skipped**, so you can tick everything and the total only counts what you
-  still need. The overlay shows how many it skipped (or *All owned*). Buying something mid-goal
+  still need. The overlay shows how many it skipped (or *All owned*); turn off **Show owned
+  rewards** to hide that. Buying something mid-goal
   takes it out of the total, so the nuggets spent don't show up as lost progress.
   - **Items**: seen in your inventory, worn equipment, or bank (as of the last time you opened
     it). Golden prospector pieces count as the prospector piece, and the gem bag's upgrades
