@@ -64,6 +64,13 @@ public class MlmGoalsPlugin extends Plugin
 	 */
 	private static final int MAX_LEAD_IN_TICKS = 10 * TICKS_PER_MINUTE;
 
+	/**
+	 * How many ticks apart a nugget gain and a drop in the sack's count can be and still be the
+	 * same search of the sack. The inventory and the sack count can update in either order, and
+	 * a tick apart; a bank withdrawal can't come this soon after a search.
+	 */
+	private static final int SACK_LOOT_WINDOW_TICKS = 2;
+
 	private static final String KEY_BANK_NUGGETS = "bankNuggets";
 	private static final String KEY_HISTORY = "sackHistory";
 	private static final String KEY_OWNED_ITEMS = "ownedItems";
@@ -131,6 +138,21 @@ public class MlmGoalsPlugin extends Plugin
 	private int firstPaydirtTick = -1;
 	private int sackPaydirtTotal = 0;
 	private int sackNuggets = 0;
+
+	/**
+	 * Nuggets only ever come out of the sack, as the sack's count drops. A nugget gain is held
+	 * here until that drop is seen (see {@link #SACK_LOOT_WINDOW_TICKS}), and dropped if it never
+	 * is - a bank withdrawal, say.
+	 */
+	private int pendingNuggets = 0;
+	private int pendingNuggetsTick = -1;
+	private int lastSackDropTick = -1;
+
+	/**
+	 * The tick an emptied sack gets recorded, one tick after it hits 0, so nuggets that arrive
+	 * with the very last search of a small sack still count toward it.
+	 */
+	private int finishAtTick = -1;
 	private int ticksAway = 0;
 
 	private boolean previouslyMetThreshold = false;
@@ -208,6 +230,16 @@ public class MlmGoalsPlugin extends Plugin
 			{
 				setUpperLevelOwned();
 			}
+		}
+		else if (finishAtTick >= 0 && tickCounter >= finishAtTick)
+		{
+			finishAtTick = -1;
+			finishSack();
+		}
+		if (pendingNuggets > 0 && tickCounter - pendingNuggetsTick > SACK_LOOT_WINDOW_TICKS)
+		{
+			log.debug("Ignored {} nuggets that didn't come from the sack", pendingNuggets);
+			pendingNuggets = 0;
 		}
 		trackTimeAway(atMlm);
 		refresh();
@@ -444,6 +476,24 @@ public class MlmGoalsPlugin extends Plugin
 			return;
 		}
 
+		if (sack < sackPaydirt)
+		{
+			lastSackDropTick = tickCounter;
+			if (pendingNuggets > 0 && tickCounter - pendingNuggetsTick <= SACK_LOOT_WINDOW_TICKS)
+			{
+				addSackNuggets(pendingNuggets);
+			}
+			pendingNuggets = 0;
+		}
+
+		// An emptied sack is recorded a tick late (see finishAtTick), or straight away if pay-dirt
+		// is already arriving for the next one.
+		if (finishAtTick >= 0 && (sack > 0 || tickCounter >= finishAtTick))
+		{
+			finishAtTick = -1;
+			finishSack();
+		}
+
 		if (sack > sackPaydirt)
 		{
 			if (sackStartTick >= 0)
@@ -457,9 +507,9 @@ public class MlmGoalsPlugin extends Plugin
 		}
 		else if (sack == 0 && sackPaydirt > 0)
 		{
-			finishSack();
+			finishAtTick = tickCounter + 1;
 		}
-		else if (sack == 0 && sackStartTick < 0)
+		else if (sack == 0 && sackStartTick < 0 && finishAtTick < 0)
 		{
 			// Back from a long time away with an empty sack: start watching again from here.
 			startSack();
@@ -485,7 +535,10 @@ public class MlmGoalsPlugin extends Plugin
 			boolean timed = firstPaydirtTick >= 0 && firstPaydirtTick - sackStartTick <= MAX_LEAD_IN_TICKS;
 			int ticks = timed ? tickCounter - sackStartTick : SackHistory.UNKNOWN;
 
-			history.add(new SackHistory.Sample(xp, sackPaydirtTotal, sackNuggets, ticks));
+			// More nuggets than pay-dirt is impossible, so a miscount is recorded as unknown rather
+			// than skewing the nuggets-per-sack average.
+			int nuggets = sackNuggets <= sackPaydirtTotal ? sackNuggets : SackHistory.UNKNOWN;
+			history.add(new SackHistory.Sample(xp, sackPaydirtTotal, nuggets, ticks));
 			configManager.setRSProfileConfiguration(MlmGoalsConfig.CONFIG_GROUP, KEY_HISTORY, history.serialize());
 			log.debug("Recorded MLM sack: xp={} paydirt={} nuggets={} ticks={}", xp, sackPaydirtTotal, sackNuggets, ticks);
 		}
@@ -516,21 +569,36 @@ public class MlmGoalsPlugin extends Plugin
 	}
 
 	/**
-	 * Nuggets gained outside the bank count toward the sack in progress (they can only come out
-	 * of the sack). Nuggets put in the deposit box are added to the remembered bank count, since
-	 * the deposit box never shows the bank's contents.
+	 * Nuggets gained count toward the sack in progress only if the sack was searched within
+	 * {@link #SACK_LOOT_WINDOW_TICKS}, since that's the only place they come from - so bank withdrawals,
+	 * trades and the like are never mistaken for sack loot. Nuggets put in the deposit box are
+	 * added to the remembered bank count, since the deposit box never shows the bank's contents.
 	 */
 	private void onInventoryNuggetsChanged(int delta)
 	{
-		boolean bankOpen = isVisible(InterfaceID.Bankmain.UNIVERSE);
-		boolean depositBoxOpen = isVisible(InterfaceID.BankDepositbox.UNIVERSE);
-		if (delta > 0 && !bankOpen && !depositBoxOpen && sackStartTick >= 0)
+		if (delta > 0)
 		{
-			sackNuggets += delta;
+			if (lastSackDropTick >= 0 && tickCounter - lastSackDropTick <= SACK_LOOT_WINDOW_TICKS)
+			{
+				addSackNuggets(delta);
+			}
+			else
+			{
+				pendingNuggets += delta;
+				pendingNuggetsTick = tickCounter;
+			}
 		}
-		else if (delta < 0 && depositBoxOpen && bankNuggets >= 0)
+		else if (delta < 0 && bankNuggets >= 0 && isVisible(InterfaceID.BankDepositbox.UNIVERSE))
 		{
 			setBankNuggets(bankNuggets - delta);
+		}
+	}
+
+	private void addSackNuggets(int nuggets)
+	{
+		if (sackStartTick >= 0)
+		{
+			sackNuggets += nuggets;
 		}
 	}
 
@@ -562,6 +630,10 @@ public class MlmGoalsPlugin extends Plugin
 		sackPaydirtTotal = 0;
 		sackNuggets = 0;
 		ticksAway = 0;
+		pendingNuggets = 0;
+		pendingNuggetsTick = -1;
+		lastSackDropTick = -1;
+		finishAtTick = -1;
 		inventoryNuggets = -1;
 		// Zero rather than the last count, so the inventory emptying during a hop or logout can't
 		// look like a deposit into the upper hopper.

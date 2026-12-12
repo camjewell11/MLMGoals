@@ -116,6 +116,10 @@ class SackHistory
 	/**
 	 * Replaces the current history with the parsed one. Malformed entries are skipped rather than
 	 * failing the whole load, so one bad entry never wipes out every other sack.
+	 *
+	 * A sack can't give more nuggets than it held pay-dirt, so such a count (from early versions,
+	 * which could count a bank withdrawal as sack loot) is loaded as unknown: the rest of that
+	 * sack is still good, only its nuggets are left out of the average.
 	 */
 	void deserialize(String value)
 	{
@@ -133,10 +137,12 @@ class SackHistory
 			}
 			try
 			{
+				int paydirt = Integer.parseInt(parts[1].trim());
+				int nuggets = Integer.parseInt(parts[2].trim());
 				add(new Sample(
 					Integer.parseInt(parts[0].trim()),
-					Integer.parseInt(parts[1].trim()),
-					Integer.parseInt(parts[2].trim()),
+					paydirt,
+					nuggets <= paydirt ? nuggets : UNKNOWN,
 					Integer.parseInt(parts[3].trim())));
 			}
 			catch (NumberFormatException e)
@@ -161,8 +167,9 @@ class SackHistory
 		/**
 		 * @param xp      Mining XP gained over the sack (mining pay-dirt plus cleaning bonus XP)
 		 * @param paydirt pay-dirt that went into the sack
-		 * @param nuggets golden nuggets that came out of it (shown for interest; estimates use the
-		 *                expected rate, since a single sack's nuggets are mostly luck)
+		 * @param nuggets golden nuggets that came out of it, or {@link #UNKNOWN} if miscounted (shown
+		 *                for interest; estimates use the expected rate, since a single sack's
+		 *                nuggets are mostly luck)
 		 * @param ticks   game ticks the sack took, or {@link #UNKNOWN} if it couldn't be timed
 		 */
 		Sample(int xp, int paydirt, int nuggets, int ticks)

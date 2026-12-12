@@ -67,8 +67,10 @@ the nugget overlay, and turn on **Show estimates overlay** for the sacks-remaini
 - The sack's pay-dirt count is `VarbitID.MOTHERLODE_SACK_TRANSMIT` and the sack upgrade is
   `VarbitID.MOTHERLODE_BIGGERSACK`. RuneLite's built-in Motherlode plugin uses both, but this plugin
   hasn't been run against them yet.
-- Nuggets coming out of the sack are counted from inventory increases while no bank or deposit box
-  is open. That's only used for the "Nuggets / sack" tooltip line, not the estimates.
+- Nuggets coming out of the sack are counted from inventory increases within 2 ticks of the sack's
+  count dropping, so bank withdrawals aren't mistaken for sack loot. That's only used for the
+  "Nuggets / sack" tooltip line, not the estimates. A saved sack with more nuggets than pay-dirt
+  (possible in the first version) has its nugget count ignored.
 - Upper level detection relies on `MOTHERLODE_IN_RESTRICTED_AREA` being 1 while upstairs. The
   ladders' object definitions switch on it, but it hasn't been watched in-game yet.
 - Upper level hopper detection would be fooled by dropping pay-dirt upstairs.

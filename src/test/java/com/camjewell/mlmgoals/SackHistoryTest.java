@@ -59,6 +59,23 @@ public class SackHistoryTest
 	}
 
 	@Test
+	public void impossibleNuggetCountsLoadAsUnknown()
+	{
+		// The last ten sacks of a real history, where a bank withdrawal of ~205 nuggets was once
+		// counted as sack loot and dragged the nuggets-per-sack average up to ~26.
+		SackHistory history = new SackHistory();
+		history.deserialize("9107,108,205,1068;15835,189,5,1642;15896,189,6,1820;15775,189,10,1758;"
+			+ "15910,189,4,1888;15986,189,5,1947;16122,189,3,2134;15519,189,6,1684;15881,189,6,1850;"
+			+ "15670,189,11,1958");
+
+		assertEquals(10, history.size());
+		// The bad sack's nuggets are dropped; everything else about it is kept.
+		assertEquals(56 / 9.0, history.averageNuggets(10), EPSILON);
+		assertEquals((108 + 189 * 9) / 10.0, history.averagePaydirt(10), EPSILON);
+		assertEquals("9107,108,-1,1068", history.serialize().split(";")[0]);
+	}
+
+	@Test
 	public void capsStoredSacks()
 	{
 		SackHistory history = new SackHistory();
